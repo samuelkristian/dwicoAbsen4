@@ -1,0 +1,1089 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Absensi & Penggajian</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/recharts@2.5.0/umd/Recharts.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // Check if all required libraries are loaded
+        if (typeof React === 'undefined' || typeof ReactDOM === 'undefined') {
+            document.getElementById('root').innerHTML = '<div style="padding: 20px; text-align: center;">Loading libraries...</div>';
+        }
+
+        const { useState, useEffect, useRef } = React;
+        
+        // Fallback for Recharts if not loaded
+        let LineChart, Line, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer;
+        
+        if (typeof Recharts !== 'undefined') {
+            ({ LineChart, Line, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } = Recharts);
+        } else {
+            // Simple fallback components
+            const SimpleChart = ({ children }) => <div className="h-64 bg-gray-100 flex items-center justify-center text-gray-500">Chart Loading...</div>;
+            LineChart = BarChart = PieChart = SimpleChart;
+            Line = Bar = Pie = Cell = XAxis = YAxis = CartesianGrid = Tooltip = Legend = ResponsiveContainer = () => null;
+        }
+
+        // Utility functions for LocalStorage
+        const storage = {
+            get: (key) => {
+                try {
+                    const item = localStorage.getItem(key);
+                    return item ? JSON.parse(item) : null;
+                } catch (error) {
+                    console.error('Error getting from localStorage:', error);
+                    return null;
+                }
+            },
+            set: (key, value) => {
+                try {
+                    localStorage.setItem(key, JSON.stringify(value));
+                } catch (error) {
+                    console.error('Error setting to localStorage:', error);
+                }
+            }
+        };
+
+        // Initialize default data
+        const initializeData = () => {
+            if (!storage.get('users')) {
+                storage.set('users', [
+                    { id: 'u1', name: 'Budi Santoso', jabatan: 'Staff', gajiPokok: 100000 },
+                    { id: 'u2', name: 'Siti Nurhaliza', jabatan: 'Manager', gajiPokok: 150000 },
+                    { id: 'u3', name: 'Ahmad Rahman', jabatan: 'Supervisor', gajiPokok: 120000 }
+                ]);
+            }
+            if (!storage.get('attendance')) {
+                storage.set('attendance', []);
+            }
+            if (!storage.get('payroll')) {
+                storage.set('payroll', []);
+            }
+            if (!storage.get('admin')) {
+                storage.set('admin', { username: 'admin', password: 'admin1234' });
+            }
+        };
+
+        // Login Component
+        const Login = ({ onLogin }) => {
+            const [credentials, setCredentials] = useState({ username: '', password: '' });
+            const [error, setError] = useState('');
+
+            const handleSubmit = (e) => {
+                e.preventDefault();
+                const admin = storage.get('admin');
+                
+                if (credentials.username === admin.username && credentials.password === admin.password) {
+                    storage.set('isLoggedIn', true);
+                    onLogin();
+                } else {
+                    setError('Password salah, coba lagi.');
+                }
+            };
+
+            return (
+                <div className="min-h-screen bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
+                    <div className="bg-white p-8 rounded-lg shadow-2xl w-96">
+                        <div className="text-center mb-8">
+                            <i className="fas fa-user-shield text-4xl text-blue-500 mb-4"></i>
+                            <h1 className="text-2xl font-bold text-gray-800">Admin Login</h1>
+                            <p className="text-gray-600">Sistem Absensi & Penggajian</p>
+                        </div>
+                        
+                        <form onSubmit={handleSubmit} className="space-y-6">
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-2">Username</label>
+                                <input
+                                    type="text"
+                                    value={credentials.username}
+                                    onChange={(e) => setCredentials({...credentials, username: e.target.value})}
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                    required
+                                />
+                            </div>
+                            
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-2">Password</label>
+                                <input
+                                    type="password"
+                                    value={credentials.password}
+                                    onChange={(e) => setCredentials({...credentials, password: e.target.value})}
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                    required
+                                />
+                            </div>
+                            
+                            {error && (
+                                <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded">
+                                    {error}
+                                </div>
+                            )}
+                            
+                            <button
+                                type="submit"
+                                className="w-full bg-blue-500 text-white py-2 px-4 rounded-md hover:bg-blue-600 transition duration-200"
+                            >
+                                Login
+                            </button>
+                        </form>
+                        
+                        <div className="mt-6 text-center text-sm text-gray-500">
+                            <p>Default: admin / admin1234</p>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // Dashboard Component
+        const Dashboard = ({ onLogout }) => {
+            const [activeTab, setActiveTab] = useState('dashboard');
+            const [users, setUsers] = useState([]);
+            const [attendance, setAttendance] = useState([]);
+            const [payroll, setPayroll] = useState([]);
+
+            useEffect(() => {
+                loadData();
+            }, []);
+
+            const loadData = () => {
+                setUsers(storage.get('users') || []);
+                setAttendance(storage.get('attendance') || []);
+                setPayroll(storage.get('payroll') || []);
+            };
+
+            const handleLogout = () => {
+                storage.set('isLoggedIn', false);
+                onLogout();
+            };
+
+            return (
+                <div className="flex h-screen bg-gray-100">
+                    {/* Sidebar */}
+                    <div className="w-64 bg-white shadow-lg">
+                        <div className="p-6 border-b">
+                            <h1 className="text-xl font-bold text-gray-800">Admin Panel</h1>
+                        </div>
+                        
+                        <nav className="mt-6">
+                            <NavItem icon="fas fa-tachometer-alt" label="Dashboard" active={activeTab === 'dashboard'} onClick={() => setActiveTab('dashboard')} />
+                            <NavItem icon="fas fa-clock" label="Absensi" active={activeTab === 'attendance'} onClick={() => setActiveTab('attendance')} />
+                            <NavItem icon="fas fa-money-bill-wave" label="Penggajian" active={activeTab === 'payroll'} onClick={() => setActiveTab('payroll')} />
+                            <NavItem icon="fas fa-chart-bar" label="Laporan" active={activeTab === 'reports'} onClick={() => setActiveTab('reports')} />
+                            <NavItem icon="fas fa-users" label="Karyawan" active={activeTab === 'employees'} onClick={() => setActiveTab('employees')} />
+                            <NavItem icon="fas fa-sign-out-alt" label="Logout" onClick={handleLogout} />
+                        </nav>
+                    </div>
+
+                    {/* Main Content */}
+                    <div className="flex-1 overflow-auto">
+                        <div className="p-6">
+                            {activeTab === 'dashboard' && <DashboardContent users={users} attendance={attendance} payroll={payroll} />}
+                            {activeTab === 'attendance' && <AttendanceContent users={users} attendance={attendance} onUpdate={loadData} />}
+                            {activeTab === 'payroll' && <PayrollContent users={users} attendance={attendance} payroll={payroll} onUpdate={loadData} />}
+                            {activeTab === 'reports' && <ReportsContent users={users} attendance={attendance} payroll={payroll} />}
+                            {activeTab === 'employees' && <EmployeesContent users={users} onUpdate={loadData} />}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // Navigation Item Component
+        const NavItem = ({ icon, label, active, onClick }) => (
+            <button
+                onClick={onClick}
+                className={`w-full flex items-center px-6 py-3 text-left hover:bg-blue-50 transition duration-200 ${
+                    active ? 'bg-blue-50 border-r-4 border-blue-500 text-blue-600' : 'text-gray-600'
+                }`}
+            >
+                <i className={`${icon} mr-3`}></i>
+                {label}
+            </button>
+        );
+
+        // Dashboard Content
+        const DashboardContent = ({ users, attendance, payroll }) => {
+            const today = new Date().toISOString().split('T')[0];
+            const todayAttendance = attendance.filter(a => a.date === today);
+            const thisMonth = new Date().toISOString().slice(0, 7);
+            const monthlyPayroll = payroll.filter(p => p.month === thisMonth);
+
+            const stats = [
+                { title: 'Total Karyawan', value: users.length, icon: 'fas fa-users', color: 'bg-blue-500' },
+                { title: 'Hadir Hari Ini', value: todayAttendance.length, icon: 'fas fa-clock', color: 'bg-green-500' },
+                { title: 'Total Gaji Bulan Ini', value: `Rp ${monthlyPayroll.reduce((sum, p) => sum + p.netSalary, 0).toLocaleString()}`, icon: 'fas fa-money-bill-wave', color: 'bg-purple-500' },
+                { title: 'Laporan Tersedia', value: attendance.length + payroll.length, icon: 'fas fa-chart-bar', color: 'bg-orange-500' }
+            ];
+
+            return (
+                <div>
+                    <h2 className="text-2xl font-bold text-gray-800 mb-6">Dashboard</h2>
+                    
+                    {/* Stats Cards */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                        {stats.map((stat, index) => (
+                            <div key={index} className="bg-white p-6 rounded-lg shadow">
+                                <div className="flex items-center">
+                                    <div className={`${stat.color} p-3 rounded-full text-white mr-4`}>
+                                        <i className={stat.icon}></i>
+                                    </div>
+                                    <div>
+                                        <p className="text-sm text-gray-600">{stat.title}</p>
+                                        <p className="text-xl font-bold text-gray-800">{stat.value}</p>
+                                    </div>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+
+                    {/* Charts */}
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <AttendanceChart attendance={attendance} />
+                        <SalaryChart payroll={payroll} users={users} />
+                    </div>
+                </div>
+            );
+        };
+
+        // Attendance Chart Component
+        const AttendanceChart = ({ attendance }) => {
+            const last7Days = [];
+            for (let i = 6; i >= 0; i--) {
+                const date = new Date();
+                date.setDate(date.getDate() - i);
+                const dateStr = date.toISOString().split('T')[0];
+                const count = attendance.filter(a => a.date === dateStr).length;
+                last7Days.push({
+                    date: date.toLocaleDateString('id-ID', { weekday: 'short' }),
+                    hadir: count
+                });
+            }
+
+            return (
+                <div className="bg-white p-6 rounded-lg shadow">
+                    <h3 className="text-lg font-semibold mb-4">Grafik Absensi 7 Hari Terakhir</h3>
+                    <ResponsiveContainer width="100%" height={300}>
+                        <LineChart data={last7Days}>
+                            <CartesianGrid strokeDasharray="3 3" />
+                            <XAxis dataKey="date" />
+                            <YAxis />
+                            <Tooltip />
+                            <Line type="monotone" dataKey="hadir" stroke="#3B82F6" strokeWidth={2} />
+                        </LineChart>
+                    </ResponsiveContainer>
+                </div>
+            );
+        };
+
+        // Salary Chart Component
+        const SalaryChart = ({ payroll, users }) => {
+            const thisMonth = new Date().toISOString().slice(0, 7);
+            const monthlyData = payroll
+                .filter(p => p.month === thisMonth)
+                .map(p => {
+                    const user = users.find(u => u.id === p.userId);
+                    return {
+                        name: user?.name || 'Unknown',
+                        gaji: p.netSalary
+                    };
+                });
+
+            const COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6'];
+
+            return (
+                <div className="bg-white p-6 rounded-lg shadow">
+                    <h3 className="text-lg font-semibold mb-4">Distribusi Gaji Bulan Ini</h3>
+                    <ResponsiveContainer width="100%" height={300}>
+                        <PieChart>
+                            <Pie
+                                data={monthlyData}
+                                cx="50%"
+                                cy="50%"
+                                labelLine={false}
+                                label={({ name, value }) => `${name}: Rp ${value.toLocaleString()}`}
+                                outerRadius={80}
+                                fill="#8884d8"
+                                dataKey="gaji"
+                            >
+                                {monthlyData.map((entry, index) => (
+                                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                                ))}
+                            </Pie>
+                            <Tooltip formatter={(value) => `Rp ${value.toLocaleString()}`} />
+                        </PieChart>
+                    </ResponsiveContainer>
+                </div>
+            );
+        };
+
+        // Attendance Content
+        const AttendanceContent = ({ users, attendance, onUpdate }) => {
+            const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+            const [selectedUser, setSelectedUser] = useState('');
+
+            const handleCheckIn = () => {
+                if (!selectedUser) return;
+                
+                const newAttendance = {
+                    id: 'a' + Date.now(),
+                    userId: selectedUser,
+                    date: selectedDate,
+                    checkIn: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+                    checkOut: null,
+                    status: 'Hadir'
+                };
+
+                const currentAttendance = storage.get('attendance') || [];
+                const existingIndex = currentAttendance.findIndex(a => a.userId === selectedUser && a.date === selectedDate);
+                
+                if (existingIndex >= 0) {
+                    currentAttendance[existingIndex] = { ...currentAttendance[existingIndex], checkIn: newAttendance.checkIn };
+                } else {
+                    currentAttendance.push(newAttendance);
+                }
+                
+                storage.set('attendance', currentAttendance);
+                onUpdate();
+            };
+
+            const handleCheckOut = () => {
+                if (!selectedUser) return;
+                
+                const currentAttendance = storage.get('attendance') || [];
+                const existingIndex = currentAttendance.findIndex(a => a.userId === selectedUser && a.date === selectedDate);
+                
+                if (existingIndex >= 0) {
+                    currentAttendance[existingIndex].checkOut = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+                    storage.set('attendance', currentAttendance);
+                    onUpdate();
+                }
+            };
+
+            const todayAttendance = attendance.filter(a => a.date === selectedDate);
+
+            return (
+                <div>
+                    <h2 className="text-2xl font-bold text-gray-800 mb-6">Manajemen Absensi</h2>
+                    
+                    {/* Attendance Controls */}
+                    <div className="bg-white p-6 rounded-lg shadow mb-6">
+                        <h3 className="text-lg font-semibold mb-4">Input Absensi</h3>
+                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-2">Tanggal</label>
+                                <input
+                                    type="date"
+                                    value={selectedDate}
+                                    onChange={(e) => setSelectedDate(e.target.value)}
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-2">Karyawan</label>
+                                <select
+                                    value={selectedUser}
+                                    onChange={(e) => setSelectedUser(e.target.value)}
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                >
+                                    <option value="">Pilih Karyawan</option>
+                                    {users.map(user => (
+                                        <option key={user.id} value={user.id}>{user.name}</option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div className="flex items-end">
+                                <button
+                                    onClick={handleCheckIn}
+                                    className="w-full bg-green-500 text-white py-2 px-4 rounded-md hover:bg-green-600 transition duration-200"
+                                >
+                                    <i className="fas fa-sign-in-alt mr-2"></i>Check In
+                                </button>
+                            </div>
+                            <div className="flex items-end">
+                                <button
+                                    onClick={handleCheckOut}
+                                    className="w-full bg-red-500 text-white py-2 px-4 rounded-md hover:bg-red-600 transition duration-200"
+                                >
+                                    <i className="fas fa-sign-out-alt mr-2"></i>Check Out
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Attendance Table */}
+                    <div className="bg-white rounded-lg shadow">
+                        <div className="p-6 border-b">
+                            <h3 className="text-lg font-semibold">Daftar Absensi - {new Date(selectedDate).toLocaleDateString('id-ID')}</h3>
+                        </div>
+                        <div className="overflow-x-auto">
+                            <table className="w-full">
+                                <thead className="bg-gray-50">
+                                    <tr>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Nama</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Jabatan</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Check In</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Check Out</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="bg-white divide-y divide-gray-200">
+                                    {todayAttendance.map(att => {
+                                        const user = users.find(u => u.id === att.userId);
+                                        return (
+                                            <tr key={att.id}>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                                                    {user?.name || 'Unknown'}
+                                                </td>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                                    {user?.jabatan || 'Unknown'}
+                                                </td>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                                    {att.checkIn || '-'}
+                                                </td>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                                    {att.checkOut || '-'}
+                                                </td>
+                                                <td className="px-6 py-4 whitespace-nowrap">
+                                                    <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                                                        att.status === 'Hadir' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
+                                                    }`}>
+                                                        {att.status}
+                                                    </span>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                </div>
+            );
+        };
+
+        // Payroll Content
+        const PayrollContent = ({ users, attendance, payroll, onUpdate }) => {
+            const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7));
+            const [showBonusKasbonForm, setShowBonusKasbonForm] = useState(false);
+            const [bonusKasbonForm, setBonusKasbonForm] = useState({
+                userId: '',
+                type: 'bonus',
+                amount: '',
+                description: ''
+            });
+
+            // Get bonus and kasbon data from localStorage
+            const getBonusKasbon = () => {
+                return storage.get('bonusKasbon') || [];
+            };
+
+            const saveBonusKasbon = (data) => {
+                storage.set('bonusKasbon', data);
+            };
+
+            const handleBonusKasbonSubmit = (e) => {
+                e.preventDefault();
+                const bonusKasbonData = getBonusKasbon();
+                const newEntry = {
+                    id: 'bk' + Date.now(),
+                    ...bonusKasbonForm,
+                    amount: parseFloat(bonusKasbonForm.amount),
+                    date: new Date().toISOString().split('T')[0],
+                    month: selectedMonth
+                };
+                
+                bonusKasbonData.push(newEntry);
+                saveBonusKasbon(bonusKasbonData);
+                
+                setBonusKasbonForm({ userId: '', type: 'bonus', amount: '', description: '' });
+                setShowBonusKasbonForm(false);
+                onUpdate();
+            };
+
+            const calculateSalary = (userId, month) => {
+                const user = users.find(u => u.id === userId);
+                if (!user) return null;
+
+                const monthAttendance = attendance.filter(a => 
+                    a.userId === userId && 
+                    a.date.startsWith(month) && 
+                    a.status === 'Hadir'
+                );
+
+                // Get bonus and kasbon for this user and month
+                const bonusKasbonData = getBonusKasbon();
+                const userBonus = bonusKasbonData
+                    .filter(bk => bk.userId === userId && bk.month === month && bk.type === 'bonus')
+                    .reduce((sum, bk) => sum + bk.amount, 0);
+                const userKasbon = bonusKasbonData
+                    .filter(bk => bk.userId === userId && bk.month === month && bk.type === 'kasbon')
+                    .reduce((sum, bk) => sum + bk.amount, 0);
+
+                const workDays = monthAttendance.length;
+                const grossSalary = user.gajiPokok * workDays;
+                const bpjs = grossSalary * 0.02;
+                const netSalary = grossSalary - bpjs - userKasbon + userBonus;
+
+                return {
+                    id: 'p' + Date.now() + userId,
+                    userId,
+                    month,
+                    totalDays: workDays,
+                    salaryPerDay: user.gajiPokok,
+                    totalSalary: grossSalary,
+                    bpjs,
+                    kasbon: userKasbon,
+                    bonus: userBonus,
+                    netSalary,
+                    status: 'Calculated'
+                };
+            };
+
+            const generatePayroll = () => {
+                const newPayroll = [];
+                users.forEach(user => {
+                    const salary = calculateSalary(user.id, selectedMonth);
+                    if (salary) {
+                        newPayroll.push(salary);
+                    }
+                });
+
+                const currentPayroll = storage.get('payroll') || [];
+                const filteredPayroll = currentPayroll.filter(p => p.month !== selectedMonth);
+                storage.set('payroll', [...filteredPayroll, ...newPayroll]);
+                onUpdate();
+            };
+
+            const monthlyPayroll = payroll.filter(p => p.month === selectedMonth);
+
+            const exportToPDF = (payrollData) => {
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF();
+                
+                doc.setFontSize(16);
+                doc.text('Slip Gaji', 20, 20);
+                doc.setFontSize(12);
+                
+                const user = users.find(u => u.id === payrollData.userId);
+                doc.text(`Nama: ${user?.name}`, 20, 40);
+                doc.text(`Jabatan: ${user?.jabatan}`, 20, 50);
+                doc.text(`Bulan: ${payrollData.month}`, 20, 60);
+                doc.text(`Hari Kerja: ${payrollData.totalDays}`, 20, 70);
+                doc.text(`Gaji Pokok/Hari: Rp ${payrollData.salaryPerDay.toLocaleString()}`, 20, 80);
+                doc.text(`Total Gaji Kotor: Rp ${payrollData.totalSalary.toLocaleString()}`, 20, 90);
+                doc.text(`BPJS (2%): Rp ${payrollData.bpjs.toLocaleString()}`, 20, 100);
+                doc.text(`Bonus: Rp ${payrollData.bonus.toLocaleString()}`, 20, 110);
+                doc.text(`Kasbon: Rp ${payrollData.kasbon.toLocaleString()}`, 20, 120);
+                doc.text(`Gaji Bersih: Rp ${payrollData.netSalary.toLocaleString()}`, 20, 140);
+                
+                doc.save(`slip-gaji-${user?.name}-${payrollData.month}.pdf`);
+            };
+
+            return (
+                <div>
+                    <h2 className="text-2xl font-bold text-gray-800 mb-6">Manajemen Penggajian</h2>
+                    
+                    {/* Payroll Controls */}
+                    <div className="bg-white p-6 rounded-lg shadow mb-6">
+                        <h3 className="text-lg font-semibold mb-4">Generate Gaji</h3>
+                        <div className="flex gap-4 items-end">
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-2">Bulan</label>
+                                <input
+                                    type="month"
+                                    value={selectedMonth}
+                                    onChange={(e) => setSelectedMonth(e.target.value)}
+                                    className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                />
+                            </div>
+                            <button
+                                onClick={generatePayroll}
+                                className="bg-blue-500 text-white py-2 px-4 rounded-md hover:bg-blue-600 transition duration-200"
+                            >
+                                <i className="fas fa-calculator mr-2"></i>Generate Gaji
+                            </button>
+                            <button
+                                onClick={() => setShowBonusKasbonForm(true)}
+                                className="bg-green-500 text-white py-2 px-4 rounded-md hover:bg-green-600 transition duration-200"
+                            >
+                                <i className="fas fa-plus mr-2"></i>Bonus/Kasbon
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* Bonus/Kasbon Form Modal */}
+                    {showBonusKasbonForm && (
+                        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                            <div className="bg-white p-6 rounded-lg shadow-lg w-96">
+                                <h3 className="text-lg font-semibold mb-4">Tambah Bonus/Kasbon</h3>
+                                <form onSubmit={handleBonusKasbonSubmit} className="space-y-4">
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 mb-2">Karyawan</label>
+                                        <select
+                                            value={bonusKasbonForm.userId}
+                                            onChange={(e) => setBonusKasbonForm({...bonusKasbonForm, userId: e.target.value})}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                            required
+                                        >
+                                            <option value="">Pilih Karyawan</option>
+                                            {users.map(user => (
+                                                <option key={user.id} value={user.id}>{user.name}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 mb-2">Jenis</label>
+                                        <select
+                                            value={bonusKasbonForm.type}
+                                            onChange={(e) => setBonusKasbonForm({...bonusKasbonForm, type: e.target.value})}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                        >
+                                            <option value="bonus">Bonus</option>
+                                            <option value="kasbon">Kasbon</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 mb-2">Jumlah</label>
+                                        <input
+                                            type="number"
+                                            value={bonusKasbonForm.amount}
+                                            onChange={(e) => setBonusKasbonForm({...bonusKasbonForm, amount: e.target.value})}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                            required
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 mb-2">Keterangan</label>
+                                        <textarea
+                                            value={bonusKasbonForm.description}
+                                            onChange={(e) => setBonusKasbonForm({...bonusKasbonForm, description: e.target.value})}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                            rows="3"
+                                        />
+                                    </div>
+                                    <div className="flex gap-2">
+                                        <button
+                                            type="submit"
+                                            className="flex-1 bg-blue-500 text-white py-2 px-4 rounded-md hover:bg-blue-600 transition duration-200"
+                                        >
+                                            Simpan
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setShowBonusKasbonForm(false);
+                                                setBonusKasbonForm({ userId: '', type: 'bonus', amount: '', description: '' });
+                                            }}
+                                            className="flex-1 bg-gray-500 text-white py-2 px-4 rounded-md hover:bg-gray-600 transition duration-200"
+                                        >
+                                            Batal
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Payroll Table */}
+                    <div className="bg-white rounded-lg shadow">
+                        <div className="p-6 border-b">
+                            <h3 className="text-lg font-semibold">Rekap Gaji - {new Date(selectedMonth + '-01').toLocaleDateString('id-ID', { year: 'numeric', month: 'long' })}</h3>
+                        </div>
+                        <div className="overflow-x-auto">
+                            <table className="w-full">
+                                <thead className="bg-gray-50">
+                                    <tr>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Nama</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Jabatan</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Hari Kerja</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Gaji Kotor</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">BPJS (2%)</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Bonus</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Kasbon</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Gaji Bersih</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="bg-white divide-y divide-gray-200">
+                                    {monthlyPayroll.map(pay => {
+                                        const user = users.find(u => u.id === pay.userId);
+                                        return (
+                                            <tr key={pay.id}>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                                                    {user?.name || 'Unknown'}
+                                                </td>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                                    {user?.jabatan || 'Unknown'}
+                                                </td>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                                    {pay.totalDays}
+                                                </td>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                                    Rp {pay.totalSalary.toLocaleString()}
+                                                </td>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                                    Rp {pay.bpjs.toLocaleString()}
+                                                </td>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-green-600">
+                                                    Rp {pay.bonus.toLocaleString()}
+                                                </td>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-red-600">
+                                                    Rp {pay.kasbon.toLocaleString()}
+                                                </td>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-green-600">
+                                                    Rp {pay.netSalary.toLocaleString()}
+                                                </td>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                                    <button
+                                                        onClick={() => exportToPDF(pay)}
+                                                        className="bg-red-500 text-white px-3 py-1 rounded text-xs hover:bg-red-600 transition duration-200"
+                                                    >
+                                                        <i className="fas fa-file-pdf mr-1"></i>PDF
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                </div>
+            );
+        };
+
+        // Reports Content
+        const ReportsContent = ({ users, attendance, payroll }) => {
+            const exportAttendanceToExcel = () => {
+                const ws = XLSX.utils.json_to_sheet(
+                    attendance.map(att => {
+                        const user = users.find(u => u.id === att.userId);
+                        return {
+                            'Nama': user?.name || 'Unknown',
+                            'Jabatan': user?.jabatan || 'Unknown',
+                            'Tanggal': att.date,
+                            'Check In': att.checkIn || '-',
+                            'Check Out': att.checkOut || '-',
+                            'Status': att.status
+                        };
+                    })
+                );
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, 'Absensi');
+                XLSX.writeFile(wb, 'laporan-absensi.xlsx');
+            };
+
+            const exportPayrollToExcel = () => {
+                const ws = XLSX.utils.json_to_sheet(
+                    payroll.map(pay => {
+                        const user = users.find(u => u.id === pay.userId);
+                        return {
+                            'Nama': user?.name || 'Unknown',
+                            'Jabatan': user?.jabatan || 'Unknown',
+                            'Bulan': pay.month,
+                            'Hari Kerja': pay.totalDays,
+                            'Gaji Pokok': pay.salaryPerDay,
+                            'Total Gaji Kotor': pay.totalSalary,
+                            'BPJS (2%)': pay.bpjs,
+                            'Kasbon': pay.kasbon,
+                            'Bonus': pay.bonus,
+                            'Gaji Bersih': pay.netSalary
+                        };
+                    })
+                );
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, 'Penggajian');
+                XLSX.writeFile(wb, 'laporan-penggajian.xlsx');
+            };
+
+            return (
+                <div>
+                    <h2 className="text-2xl font-bold text-gray-800 mb-6">Laporan</h2>
+                    
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {/* Attendance Report */}
+                        <div className="bg-white p-6 rounded-lg shadow">
+                            <h3 className="text-lg font-semibold mb-4">Laporan Absensi</h3>
+                            <p className="text-gray-600 mb-4">Total data absensi: {attendance.length} record</p>
+                            <button
+                                onClick={exportAttendanceToExcel}
+                                className="bg-green-500 text-white py-2 px-4 rounded-md hover:bg-green-600 transition duration-200"
+                            >
+                                <i className="fas fa-file-excel mr-2"></i>Export ke Excel
+                            </button>
+                        </div>
+
+                        {/* Payroll Report */}
+                        <div className="bg-white p-6 rounded-lg shadow">
+                            <h3 className="text-lg font-semibold mb-4">Laporan Penggajian</h3>
+                            <p className="text-gray-600 mb-4">Total data gaji: {payroll.length} record</p>
+                            <button
+                                onClick={exportPayrollToExcel}
+                                className="bg-green-500 text-white py-2 px-4 rounded-md hover:bg-green-600 transition duration-200"
+                            >
+                                <i className="fas fa-file-excel mr-2"></i>Export ke Excel
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* Summary Statistics */}
+                    <div className="mt-8 bg-white p-6 rounded-lg shadow">
+                        <h3 className="text-lg font-semibold mb-4">Ringkasan Statistik</h3>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                            <div className="text-center">
+                                <div className="text-2xl font-bold text-blue-600">{users.length}</div>
+                                <div className="text-gray-600">Total Karyawan</div>
+                            </div>
+                            <div className="text-center">
+                                <div className="text-2xl font-bold text-green-600">{attendance.length}</div>
+                                <div className="text-gray-600">Total Absensi</div>
+                            </div>
+                            <div className="text-center">
+                                <div className="text-2xl font-bold text-purple-600">
+                                    Rp {payroll.reduce((sum, p) => sum + p.netSalary, 0).toLocaleString()}
+                                </div>
+                                <div className="text-gray-600">Total Gaji Dibayar</div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            );
+        };
+
+        // Employees Content
+        const EmployeesContent = ({ users, onUpdate }) => {
+            const [showForm, setShowForm] = useState(false);
+            const [editingUser, setEditingUser] = useState(null);
+            const [formData, setFormData] = useState({ name: '', jabatan: '', gajiPokok: '' });
+
+            const handleSubmit = (e) => {
+                e.preventDefault();
+                const currentUsers = storage.get('users') || [];
+                
+                if (editingUser) {
+                    const updatedUsers = currentUsers.map(user => 
+                        user.id === editingUser.id 
+                            ? { ...user, ...formData, gajiPokok: parseInt(formData.gajiPokok) }
+                            : user
+                    );
+                    storage.set('users', updatedUsers);
+                } else {
+                    const newUser = {
+                        id: 'u' + Date.now(),
+                        ...formData,
+                        gajiPokok: parseInt(formData.gajiPokok)
+                    };
+                    storage.set('users', [...currentUsers, newUser]);
+                }
+                
+                setFormData({ name: '', jabatan: '', gajiPokok: '' });
+                setShowForm(false);
+                setEditingUser(null);
+                onUpdate();
+            };
+
+            const handleEdit = (user) => {
+                setEditingUser(user);
+                setFormData({ name: user.name, jabatan: user.jabatan, gajiPokok: user.gajiPokok.toString() });
+                setShowForm(true);
+            };
+
+            const handleDelete = (userId) => {
+                if (confirm('Yakin ingin menghapus karyawan ini?')) {
+                    const currentUsers = storage.get('users') || [];
+                    const updatedUsers = currentUsers.filter(user => user.id !== userId);
+                    storage.set('users', updatedUsers);
+                    onUpdate();
+                }
+            };
+
+            return (
+                <div>
+                    <div className="flex justify-between items-center mb-6">
+                        <h2 className="text-2xl font-bold text-gray-800">Manajemen Karyawan</h2>
+                        <button
+                            onClick={() => setShowForm(true)}
+                            className="bg-blue-500 text-white py-2 px-4 rounded-md hover:bg-blue-600 transition duration-200"
+                        >
+                            <i className="fas fa-plus mr-2"></i>Tambah Karyawan
+                        </button>
+                    </div>
+
+                    {/* Employee Form Modal */}
+                    {showForm && (
+                        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                            <div className="bg-white p-6 rounded-lg shadow-lg w-96">
+                                <h3 className="text-lg font-semibold mb-4">
+                                    {editingUser ? 'Edit Karyawan' : 'Tambah Karyawan'}
+                                </h3>
+                                <form onSubmit={handleSubmit} className="space-y-4">
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 mb-2">Nama</label>
+                                        <input
+                                            type="text"
+                                            value={formData.name}
+                                            onChange={(e) => setFormData({...formData, name: e.target.value})}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                            required
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 mb-2">Jabatan</label>
+                                        <input
+                                            type="text"
+                                            value={formData.jabatan}
+                                            onChange={(e) => setFormData({...formData, jabatan: e.target.value})}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                            required
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 mb-2">Gaji Pokok per Hari</label>
+                                        <input
+                                            type="number"
+                                            value={formData.gajiPokok}
+                                            onChange={(e) => setFormData({...formData, gajiPokok: e.target.value})}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                            required
+                                        />
+                                    </div>
+                                    <div className="flex gap-2">
+                                        <button
+                                            type="submit"
+                                            className="flex-1 bg-blue-500 text-white py-2 px-4 rounded-md hover:bg-blue-600 transition duration-200"
+                                        >
+                                            {editingUser ? 'Update' : 'Simpan'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setShowForm(false);
+                                                setEditingUser(null);
+                                                setFormData({ name: '', jabatan: '', gajiPokok: '' });
+                                            }}
+                                            className="flex-1 bg-gray-500 text-white py-2 px-4 rounded-md hover:bg-gray-600 transition duration-200"
+                                        >
+                                            Batal
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Employees Table */}
+                    <div className="bg-white rounded-lg shadow">
+                        <div className="overflow-x-auto">
+                            <table className="w-full">
+                                <thead className="bg-gray-50">
+                                    <tr>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Nama</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Jabatan</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Gaji Pokok/Hari</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="bg-white divide-y divide-gray-200">
+                                    {users.map(user => (
+                                        <tr key={user.id}>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                                                {user.name}
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                                {user.jabatan}
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                                Rp {user.gajiPokok.toLocaleString()}
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                                <button
+                                                    onClick={() => handleEdit(user)}
+                                                    className="bg-yellow-500 text-white px-3 py-1 rounded text-xs hover:bg-yellow-600 transition duration-200 mr-2"
+                                                >
+                                                    <i className="fas fa-edit"></i>
+                                                </button>
+                                                <button
+                                                    onClick={() => handleDelete(user.id)}
+                                                    className="bg-red-500 text-white px-3 py-1 rounded text-xs hover:bg-red-600 transition duration-200"
+                                                >
+                                                    <i className="fas fa-trash"></i>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                </div>
+            );
+        };
+
+        // Main App Component
+        const App = () => {
+            const [isLoggedIn, setIsLoggedIn] = useState(false);
+
+            useEffect(() => {
+                initializeData();
+                setIsLoggedIn(storage.get('isLoggedIn') || false);
+            }, []);
+
+            const handleLogin = () => {
+                setIsLoggedIn(true);
+            };
+
+            const handleLogout = () => {
+                setIsLoggedIn(false);
+            };
+
+            return (
+                <div className="min-h-screen">
+                    {isLoggedIn ? (
+                        <Dashboard onLogout={handleLogout} />
+                    ) : (
+                        <Login onLogin={handleLogin} />
+                    )}
+                </div>
+            );
+        };
+
+        // Render the app with error handling
+        try {
+            console.log('Starting app render...');
+            const rootElement = document.getElementById('root');
+            if (rootElement) {
+                ReactDOM.render(<App />, rootElement);
+                console.log('App rendered successfully');
+            } else {
+                console.error('Root element not found');
+            }
+        } catch (error) {
+            console.error('Error rendering app:', error);
+            document.getElementById('root').innerHTML = `
+                <div style="padding: 20px; text-align: center; color: red;">
+                    <h2>Error Loading Application</h2>
+                    <p>${error.message}</p>
+                    <p>Please refresh the page</p>
+                </div>
+            `;
+        }
+    </script>
+<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'97918dda0747fcee',t:'MTc1Njg2Mzc4NC4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
